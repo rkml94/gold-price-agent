@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const DATA_FILE = path.resolve('data/history.json');
+const GOLD_API_URL = 'https://api.gold-api.com/price/XAU';
+const FX_API_URL = 'https://open.er-api.com/v6/latest/USD';
 const PANDAI_EMAS_URL = 'https://pandaiemas.id/beli-emas';
 
 const TARGET_WEIGHTS = [1, 5, 10];
@@ -25,6 +27,7 @@ async function sendTelegram(text) {
       chat_id: chatId,
       text,
       parse_mode: 'Markdown',
+      disable_web_page_preview: true,
     }),
   });
 
@@ -34,11 +37,11 @@ async function sendTelegram(text) {
 }
 
 async function fetchWorldGold() {
-  const goldRes = await fetch('https://api.gold-api.com/price/XAU');
+  const goldRes = await fetch(GOLD_API_URL);
   if (!goldRes.ok) throw new Error(`Gold API error: ${goldRes.status}`);
   const goldData = await goldRes.json();
 
-  const fxRes = await fetch('https://open.er-api.com/v6/latest/USD');
+  const fxRes = await fetch(FX_API_URL);
   if (!fxRes.ok) throw new Error(`FX API error: ${fxRes.status}`);
   const fxData = await fxRes.json();
 
@@ -46,7 +49,15 @@ async function fetchWorldGold() {
   const usdIdr = fxData.rates.IDR;
   const idrPerGram = Math.round((xauUsd * usdIdr) / 31.1034768);
 
-  return { xauUsd, usdIdr, idrPerGram };
+  return {
+    xauUsd,
+    usdIdr,
+    idrPerGram,
+    sources: {
+      gold: GOLD_API_URL,
+      fx: FX_API_URL,
+    },
+  };
 }
 
 function parseRupiah(str) {
@@ -58,20 +69,28 @@ function parseRupiah(str) {
 
 function extractBrandPricesByYear(plainText, labelPatterns, weightGram) {
   const result = {};
+  for (const year of TARGET_YEARS) {
+    result[year] = null;
+  }
 
   for (const brandPattern of labelPatterns) {
-    // 1. Cari yang ada keterangan tahun (format: "ANTAM 1 gram 2026 ... Rp 2.xxx.xxx"
-    //    atau "ANTAM 1 gram (2026) ... Rp 2.xxx.xxx" atau "ANTAM 2026 1 gram ... Rp 2.xxx.xxx")
     for (const year of TARGET_YEARS) {
       if (result[year]) continue;
 
       const patterns = [
+        // Format: "ANTAM 1 gram 2026 ... Rp 2.xxx.xxx"
         new RegExp(
-          `${brandPattern}[\\s\\S]{0,40}?${weightGram}\\s*gr(?:am)?[\\s\\S]{0,40}?\\b${year}\\b[\\s\\S]{0,100}?Rp\\s?([\\d.,]+)`,
+          `${brandPattern}[\\s\\S]{0,50}?${weightGram}\\s*gr(?:am)?[\\s\\S]{0,50}?\\b${year}\\b[\\s\\S]{0,120}?Rp\\s?([\\d.,]+)`,
           'i'
         ),
+        // Format: "ANTAM 2026 1 gram ... Rp 2.xxx.xxx"
         new RegExp(
-          `${brandPattern}[\\s\\S]{0,30}?\\b${year}\\b[\\s\\S]{0,30}?${weightGram}\\s*gr(?:am)?[\\s\\S]{0,100}?Rp\\s?([\\d.,]+)`,
+          `${brandPattern}[\\s\\S]{0,40}?\\b${year}\\b[\\s\\S]{0,40}?${weightGram}\\s*gr(?:am)?[\\s\\S]{0,120}?Rp\\s?([\\d.,]+)`,
+          'i'
+        ),
+        // Format: "ANTAM 1 gram ... Rp 2.xxx.xxx (2025)"
+        new RegExp(
+          `${brandPattern}[\\s\\S]{0,50}?${weightGram}\\s*gr(?:am)?[\\s\\S]{0,120}?Rp\\s?([\\d.,]+)[\\s\\S]{0,30}?\\b${year}\\b`,
           'i'
         ),
       ];
@@ -86,9 +105,9 @@ function extractBrandPricesByYear(plainText, labelPatterns, weightGram) {
     }
   }
 
-  // 2. Fallback: jika tidak ada satupun yang cocok dengan tahun spesifik,
-  //    ambil harga default tanpa filter tahun
-  if (Object.keys(result).length === 0) {
+  // Fallback jika seluruh tahun 2024–2026 tidak cocok di HTML
+  const hasAnyYear = TARGET_YEARS.some((y) => Boolean(result[y]));
+  if (!hasAnyYear) {
     for (const brandPattern of labelPatterns) {
       const regex = new RegExp(
         `${brandPattern}\\s+${weightGram}\\s*gr(?:am)?[\\s\\S]{0,120}?Rp\\s?([\\d.,]+)`,
@@ -137,7 +156,12 @@ async function fetchPandaiEmas() {
     );
   }
 
-  return { antam, emasku };
+  return {
+    source: 'pandaiemas.id',
+    url: PANDAI_EMAS_URL,
+    antam,
+    emasku,
+  };
 }
 
 function formatWeightBlock(weight, currYears = {}, prevYears = {}) {
@@ -146,19 +170,20 @@ function formatWeightBlock(weight, currYears = {}, prevYears = {}) {
     return [`• ${weight} gr: _tidak ditemukan_`];
   }
 
-  // Jika hanya ada fallback 'default' (tidak ada tahun)
   if (keys.length === 1 && keys[0] === 'default') {
     const curr = currYears.default;
     const prev = prevYears?.default;
     const diffText = formatDiff(curr, prev);
-    return [`• ${weight} gr: *Rp ${curr.toLocaleString('id-ID')}*${diffText}`];
+    return [`• ${weight} gr (tanpa tahun): *Rp ${curr.toLocaleString('id-ID')}*${diffText}`];
   }
 
-  // Urutkan tahun terbaru ke terlama (2026 -> 2025 -> 2024)
   const lines = [`• *${weight} gr*`];
-  const sortedYears = keys.sort((a, b) => Number(b) - Number(a));
-  for (const year of sortedYears) {
-    const curr = currYears[year];
+  for (const year of TARGET_YEARS) {
+    const curr = currYears?.[year];
+    if (!curr) {
+      lines.push(`   - Th ${year}: _N/A_`);
+      continue;
+    }
     const prev = prevYears?.[year];
     const diffText = formatDiff(curr, prev);
     lines.push(`   - Th ${year}: Rp ${curr.toLocaleString('id-ID')}${diffText}`);
@@ -176,7 +201,9 @@ function formatDiff(curr, prev) {
 
 function hasLocalPriceChanged(currLocal, prevLocal) {
   if (!prevLocal) return true;
-  return JSON.stringify(currLocal) !== JSON.stringify(prevLocal);
+  const currComparable = { antam: currLocal?.antam, emasku: currLocal?.emasku };
+  const prevComparable = { antam: prevLocal?.antam, emasku: prevLocal?.emasku };
+  return JSON.stringify(currComparable) !== JSON.stringify(prevComparable);
 }
 
 function loadHistory() {
@@ -221,16 +248,20 @@ async function main() {
       '🔔 *Update Harga Emas*',
       '',
       '🌍 *Emas Dunia*',
+      `• Sumber: gold-api.com & open.er-api.com`,
+      `• URL: ${GOLD_API_URL} | ${FX_API_URL}`,
       `• XAU/USD: *$${world.xauUsd.toLocaleString('en-US')}*`,
       `• Kurs USD/IDR: Rp ${Math.round(world.usdIdr).toLocaleString('id-ID')}`,
       `• Estimasi Dunia/gr: Rp ${world.idrPerGram.toLocaleString('id-ID')}`,
       '',
       `🇮🇩 *ANTAM (${TARGET_YEARS[2]}–${TARGET_YEARS[0]})*`,
+      `• Sumber: pandaiemas.id (${PANDAI_EMAS_URL})`,
       ...TARGET_WEIGHTS.flatMap((w) =>
         formatWeightBlock(w, local.antam[w], previous?.local?.antam?.[w])
       ),
       '',
       `🇮🇩 *Emasku - Hartadinata (${TARGET_YEARS[2]}–${TARGET_YEARS[0]})*`,
+      `• Sumber: pandaiemas.id (${PANDAI_EMAS_URL})`,
       ...TARGET_WEIGHTS.flatMap((w) =>
         formatWeightBlock(w, local.emasku[w], previous?.local?.emasku?.[w])
       ),
