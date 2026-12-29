@@ -3,7 +3,7 @@ name: Check Gold Price
 on:
   schedule:
     # 08.00 - 20.00 WIB (01.00 - 13.00 UTC), tiap 2 jam
-    - cron: '0 2,5,8 * * *'
+    - cron: '0 2,4,5,8 * * *'
   workflow_dispatch:
 
 permissions:
