@@ -7,10 +7,26 @@ const FX_API_URL = 'https://open.er-api.com/v6/latest/USD';
 const PANDAI_EMAS_URL = 'https://pandaiemas.id/beli-emas';
 
 const TARGET_WEIGHTS = [1, 5, 10];
+const TIMEZONE = 'Asia/Jakarta';
 
 // Otomatis ambil 3 tahun terakhir (contoh di 2026: [2026, 2025, 2024])
 const CURRENT_YEAR = new Date().getFullYear();
 const TARGET_YEARS = [CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2];
+
+function formatTimestampWIB(date = new Date()) {
+  const formatted = new Intl.DateTimeFormat('id-ID', {
+    timeZone: TIMEZONE,
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(date);
+
+  return `${formatted.replace(/\./g, ':')} WIB`;
+}
 
 async function sendTelegram(text) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -222,8 +238,12 @@ async function main() {
     fetchPandaiEmas(),
   ]);
 
+  const now = new Date();
+  const timestampWIB = formatTimestampWIB(now);
+
   const latest = {
-    timestamp: new Date().toISOString(),
+    timestamp: now.toISOString(),
+    timestampWIB,
     world,
     local,
   };
@@ -246,6 +266,7 @@ async function main() {
   if (localChanged || worldChanged) {
     const lines = [
       '🔔 *Update Harga Emas*',
+      `🕒 *Waktu:* ${timestampWIB}`,
       '',
       '🌍 *Emas Dunia*',
       `• Sumber: gold-api.com & open.er-api.com`,
