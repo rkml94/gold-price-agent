@@ -1,0 +1,30 @@
+{
+  "name": "gold-price-agent",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkml94/gold-price-agent.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/rkml94/gold-price-agent/issues"
+  },
+  "homepage": "https://github.com/rkml94/gold-price-agent#readme",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "resend": "^6.51.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
