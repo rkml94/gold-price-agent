@@ -366,5 +366,58 @@
         }
       }
     }
+  },
+  {
+    "timestamp": "2027-01-01T09:36:41.882Z",
+    "timestampWIB": "01 Jan 2027, 16:36:41 WIB",
+    "world": {
+      "xauUsd": 3577.629883,
+      "usdIdr": 18496.743987,
+      "idrPerGram": 2127560,
+      "sources": {
+        "gold": "https://api.gold-api.com/price/XAU",
+        "fx": "https://open.er-api.com/v6/latest/USD"
+      }
+    },
+    "local": {
+      "source": "pandaiemas.id",
+      "url": "https://pandaiemas.id/beli-emas",
+      "antam": {
+        "1": {
+          "2025": 2369000,
+          "2026": 2424000,
+          "2027": null
+        },
+        "5": {
+          "2025": 1217000,
+          "2026": 11890000,
+          "2027": null
+        },
+        "10": {
+          "2025": null,
+          "2026": 23725000,
+          "2027": null
+        }
+      },
+      "emasku": {
+        "1": {
+          "2025": null,
+          "2026": null,
+          "2027": null,
+          "default": 2248000
+        },
+        "5": {
+          "2025": null,
+          "2026": 4786000,
+          "2027": null
+        },
+        "10": {
+          "2025": null,
+          "2026": null,
+          "2027": null,
+          "default": 22030000
+        }
+      }
+    }
   }
 ]
